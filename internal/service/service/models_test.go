@@ -51,6 +51,48 @@ func TestServiceToAPIUpdate_omitsDestinationUuid(t *testing.T) {
 	}
 }
 
+// Coolify stores an empty description as null (Laravel turns "" into null), so
+// GET returns no description. When the plan or state holds "", returning null
+// makes Terraform fail with "Provider produced inconsistent result after
+// apply: .description: was cty.StringVal(""), but now null".
+func TestServiceFromAPI_keepsEmptyDescriptionWhenAPIReturnsNull(t *testing.T) {
+	uuid := "svc123"
+	plan := service.ServiceModel{Description: types.StringValue("")}
+
+	got := service.ServiceModel{}.FromAPI(&api.Service{Uuid: &uuid}, plan)
+
+	if got.Description.IsNull() || got.Description.IsUnknown() || got.Description.ValueString() != "" {
+		t.Errorf("description: want empty string, got %s", got.Description)
+	}
+}
+
+func TestServiceFromAPI_descriptionFollowsAPIOtherwise(t *testing.T) {
+	uuid := "svc123"
+	apiText := "from coolify"
+
+	cases := map[string]struct {
+		prior   types.String
+		apiDesc *string
+		want    types.String
+	}{
+		"api value wins over empty prior": {types.StringValue(""), &apiText, types.StringValue(apiText)},
+		"api value wins over other prior": {types.StringValue("old"), &apiText, types.StringValue(apiText)},
+		"null stays null":                 {types.StringNull(), nil, types.StringNull()},
+		"unknown resolves to null":        {types.StringUnknown(), nil, types.StringNull()},
+		"non-empty prior, api null":       {types.StringValue("old"), nil, types.StringNull()},
+	}
+
+	for name, c := range cases {
+		got := service.ServiceModel{}.FromAPI(
+			&api.Service{Uuid: &uuid, Description: c.apiDesc},
+			service.ServiceModel{Description: c.prior},
+		)
+		if !got.Description.Equal(c.want) {
+			t.Errorf("%s: want %s, got %s", name, c.want, got.Description)
+		}
+	}
+}
+
 func TestServiceFromAPI_keepsConfiguredUuids(t *testing.T) {
 	uuid := "svc123"
 	plan := service.ServiceModel{

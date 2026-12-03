@@ -110,7 +110,7 @@ func (m ServiceModel) FromAPI(service *api.Service, state ServiceModel) ServiceM
 	return ServiceModel{
 		Uuid:                   flatten.String(service.Uuid),
 		Name:                   flatten.String(service.Name),
-		Description:            flatten.String(service.Description),
+		Description:            descriptionFromAPI(service.Description, state.Description),
 		ServerUuid:             state.ServerUuid, // Values not returned by API, so use the plan value
 		ProjectUuid:            state.ProjectUuid,
 		EnvironmentName:        state.EnvironmentName,
@@ -120,6 +120,17 @@ func (m ServiceModel) FromAPI(service *api.Service, state ServiceModel) ServiceM
 		ConnectToDockerNetwork: flatten.Bool(service.ConnectToDockerNetwork),
 		Compose:                state.Compose,
 	}
+}
+
+// descriptionFromAPI reads the description back. Coolify stores an empty
+// description as null, so GET returns none. Where the plan or state already
+// holds "", keep it: returning null fails the apply with "Provider produced
+// inconsistent result after apply".
+func descriptionFromAPI(apiValue *string, prior types.String) types.String {
+	if apiValue == nil && !prior.IsNull() && !prior.IsUnknown() && prior.ValueString() == "" {
+		return prior
+	}
+	return flatten.String(apiValue)
 }
 
 // knownOrNull resolves an Unknown plan value to null. Used for Optional+Computed

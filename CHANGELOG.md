@@ -4,6 +4,15 @@ All notable changes to this fork are documented here. This fork is based on
 `SierraJC/terraform-provider-coolify` with `coolify_application` resource added
 from PR #87 plus subsequent fixes.
 
+## v1.2.8 (2026-12-03)
+
+### Fixed
+- **`coolify_service` update no longer fails with "Provider produced inconsistent result after apply".** Coolify
+  stores an empty description as null (Laravel turns `""` into null), so GET returns none. A service whose state or
+  plan held `description = ""` read back null and the apply errored (`.description: was cty.StringVal(""), but now
+  null`). The read now keeps `""` where the plan or state holds it and the API returns none; a value from the API
+  still wins. Hit bumping the lab TeamSpeak image. The change had reached Coolify, only the state write complained.
+
 ## v1.2.7 (2026-11-10)
 
 ### Fixed
