@@ -33,6 +33,12 @@ provider "coolify" {
   # environment variable, e.g. by adding the following line to .bashrc:
   # export COOLIFY_TOKEN="Your API token"
   token = "Your API token"
+
+  # A Coolify instance behind Cloudflare Access also needs a service token
+  # that its application admits. Set both values, preferably as environment
+  # variables, and use an https endpoint:
+  # export COOLIFY_ACCESS_CLIENT_ID="Your service token client ID"
+  # export COOLIFY_ACCESS_CLIENT_SECRET="Your service token client secret"
 }
 
 # Generate a new private key, and create a server with that key.
@@ -67,6 +73,8 @@ resource "coolify_server" "example" {
 
 ### Optional
 
+- `access_client_id` (String, Sensitive) Client ID of a Cloudflare Access service token, for a Coolify instance behind Cloudflare Access. Set it together with `access_client_secret`; the endpoint must then be https. If not set, checks env for `COOLIFY_ACCESS_CLIENT_ID`.
+- `access_client_secret` (String, Sensitive) Client secret of the Cloudflare Access service token. If not set, checks env for `COOLIFY_ACCESS_CLIENT_SECRET`.
 - `endpoint` (String) Coolify endpoint. If not set, checks env for `COOLIFY_ENDPOINT`. Default: `https://app.coolify.io/api/v1`.
 - `retry` (Attributes) Configuration for the HTTP retry behavior (see [below for nested schema](#nestedatt--retry))
 

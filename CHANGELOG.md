@@ -4,6 +4,22 @@ All notable changes to this fork are documented here. This fork is based on
 `SierraJC/terraform-provider-coolify` with `coolify_application` resource added
 from PR #87 plus subsequent fixes.
 
+## v1.3.0 (2026-12-31)
+
+### Added
+- **Coolify behind Cloudflare Access.** New optional, sensitive provider attributes `access_client_id` and
+  `access_client_secret` (environment: `COOLIFY_ACCESS_CLIENT_ID`, `COOLIFY_ACCESS_CLIENT_SECRET`) send the service
+  token headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` with every request, retries included. Both or
+  neither must be set, the endpoint must be https, and the headers go to the endpoint's scheme, host and port only.
+
+### Changed
+- **Redirects are no longer followed.** The Coolify API does not redirect. An endpoint that only worked through a
+  redirect (for example `http://` where the server moves to `https://`) now fails with the target in the message: set
+  `endpoint` to it.
+- **An HTML page instead of an API answer is an error that names Cloudflare Access.** This includes a 404 page: it no
+  longer counts as "the resource is gone".
+- **The API token and the Access token are masked in error bodies** that diagnostics print.
+
 ## v1.2.8 (2026-12-03)
 
 ### Fixed

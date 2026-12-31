@@ -45,21 +45,25 @@ func testAccPreCheck(t *testing.T) {
 	}
 }
 
-func providerConfigDynamicValue(config map[string]interface{}) (tfprotov6.DynamicValue, error) {
-	providerConfigTypes := map[string]tftypes.Type{
-		"endpoint": tftypes.String,
-		"token":    tftypes.String,
-		"retry":    tftypes.Object{},
+// providerConfigDynamicValue builds a provider configuration from the provider's own schema:
+// attributes that config does not name are null.
+func providerConfigDynamicValue(server tfprotov6.ProviderServer, config map[string]interface{}) (tfprotov6.DynamicValue, error) {
+	schemaResp, err := server.GetProviderSchema(context.Background(), &tfprotov6.GetProviderSchemaRequest{})
+	if err != nil {
+		return tfprotov6.DynamicValue{}, fmt.Errorf("failed to get provider schema: %w", err)
 	}
-	providerConfigObjectType := tftypes.Object{AttributeTypes: providerConfigTypes}
 
-	providerConfigObjectValue := tftypes.NewValue(providerConfigObjectType, map[string]tftypes.Value{
-		"endpoint": tftypes.NewValue(tftypes.String, config["endpoint"]),
-		"token":    tftypes.NewValue(tftypes.String, config["token"]),
-		"retry":    tftypes.NewValue(tftypes.Object{}, nil),
-	})
+	configType, ok := schemaResp.Provider.ValueType().(tftypes.Object)
+	if !ok {
+		return tfprotov6.DynamicValue{}, fmt.Errorf("provider schema is not an object")
+	}
 
-	value, err := tfprotov6.NewDynamicValue(providerConfigObjectType, providerConfigObjectValue)
+	values := make(map[string]tftypes.Value, len(configType.AttributeTypes))
+	for name, attributeType := range configType.AttributeTypes {
+		values[name] = tftypes.NewValue(attributeType, config[name])
+	}
+
+	value, err := tfprotov6.NewDynamicValue(configType, tftypes.NewValue(configType, values))
 	if err != nil {
 		err = fmt.Errorf("failed to create dynamic value: %w", err)
 	}
@@ -154,6 +158,8 @@ func TestProtocol6ProviderServerConfigure(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(consts.ENV_KEY_ENDPOINT, "")
 			t.Setenv(consts.ENV_KEY_TOKEN, "")
+			t.Setenv(consts.ENV_KEY_ACCESS_CLIENT_ID, "")
+			t.Setenv(consts.ENV_KEY_ACCESS_CLIENT_SECRET, "")
 			for key, value := range test.env {
 				t.Setenv(key, value)
 			}
@@ -162,7 +168,7 @@ func TestProtocol6ProviderServerConfigure(t *testing.T) {
 			require.NotNil(t, providerServer)
 			require.NoError(t, err)
 
-			providerConfigValue, err := providerConfigDynamicValue(test.config)
+			providerConfigValue, err := providerConfigDynamicValue(providerServer, test.config)
 			require.NotNil(t, providerConfigValue)
 			require.NoError(t, err)
 

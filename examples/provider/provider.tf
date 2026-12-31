@@ -13,6 +13,12 @@ provider "coolify" {
   # environment variable, e.g. by adding the following line to .bashrc:
   # export COOLIFY_TOKEN="Your API token"
   token = "Your API token"
+
+  # A Coolify instance behind Cloudflare Access also needs a service token
+  # that its application admits. Set both values, preferably as environment
+  # variables, and use an https endpoint:
+  # export COOLIFY_ACCESS_CLIENT_ID="Your service token client ID"
+  # export COOLIFY_ACCESS_CLIENT_SECRET="Your service token client secret"
 }
 
 # Generate a new private key, and create a server with that key.

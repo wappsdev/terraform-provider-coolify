@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
 	"github.com/hashicorp/terraform-plugin-framework/function"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -41,9 +42,11 @@ type CoolifyProvider struct {
 }
 
 type CoolifyProviderModel struct {
-	Endpoint types.String      `tfsdk:"endpoint"`
-	Token    types.String      `tfsdk:"token"`
-	Retry    *RetryConfigModel `tfsdk:"retry"`
+	Endpoint           types.String      `tfsdk:"endpoint"`
+	Token              types.String      `tfsdk:"token"`
+	AccessClientID     types.String      `tfsdk:"access_client_id"`
+	AccessClientSecret types.String      `tfsdk:"access_client_secret"`
+	Retry              *RetryConfigModel `tfsdk:"retry"`
 }
 
 type RetryConfigModel struct {
@@ -85,6 +88,19 @@ func (p *CoolifyProvider) Schema(ctx context.Context, req provider.SchemaRequest
 					stringvalidator.RegexMatches(api.TokenRegex, api.ErrInvalidToken.Error()),
 				},
 				Description: "Coolify token. If not set, checks env for `" + consts.ENV_KEY_TOKEN + "`.",
+			},
+			"access_client_id": schema.StringAttribute{
+				Optional:  true,
+				Sensitive: true,
+				Description: "Client ID of a Cloudflare Access service token, for a Coolify instance behind Cloudflare Access. " +
+					"Set it together with `access_client_secret`; the endpoint must then be https. " +
+					"If not set, checks env for `" + consts.ENV_KEY_ACCESS_CLIENT_ID + "`.",
+			},
+			"access_client_secret": schema.StringAttribute{
+				Optional:  true,
+				Sensitive: true,
+				Description: "Client secret of the Cloudflare Access service token. " +
+					"If not set, checks env for `" + consts.ENV_KEY_ACCESS_CLIENT_SECRET + "`.",
 			},
 			"retry": schema.SingleNestedAttribute{
 				Optional:    true,
@@ -130,6 +146,44 @@ func GetRetryConfig(config *RetryConfigModel) api.RetryConfig {
 	return retryConfig
 }
 
+// accessToken reads the Cloudflare Access service token from the configuration, or else from the
+// environment. Both values are empty when there is none.
+func accessToken(data CoolifyProviderModel, diags *diag.Diagnostics) (clientID, clientSecret string) {
+	unknown := false
+	read := func(attribute string, value types.String, envKey string) string {
+		switch {
+		case value.IsUnknown():
+			unknown = true
+			// The environment must not stand in: it may hold another token.
+			diags.AddAttributeError(path.Root(attribute), "Unknown Cloudflare Access value",
+				"The value of "+attribute+" is not known yet, so the provider cannot connect. Apply the resource it comes from "+
+					"first, set the value directly, or remove it and set the environment variable "+envKey+".")
+			return ""
+		case value.IsNull():
+			return os.Getenv(envKey)
+		default:
+			return value.ValueString()
+		}
+	}
+
+	clientID = read("access_client_id", data.AccessClientID, consts.ENV_KEY_ACCESS_CLIENT_ID)
+	clientSecret = read("access_client_secret", data.AccessClientSecret, consts.ENV_KEY_ACCESS_CLIENT_SECRET)
+
+	if unknown || (clientID == "") == (clientSecret == "") {
+		return clientID, clientSecret
+	}
+
+	missing, envKey := "access_client_id", consts.ENV_KEY_ACCESS_CLIENT_ID
+	if clientSecret == "" {
+		missing, envKey = "access_client_secret", consts.ENV_KEY_ACCESS_CLIENT_SECRET
+	}
+	diags.AddAttributeError(path.Root(missing), "Incomplete Cloudflare Access service token",
+		"access_client_id and access_client_secret work only together, and "+missing+" is not set. "+
+			"Set it, or the environment variable "+envKey+", or remove both.")
+
+	return clientID, clientSecret
+}
+
 func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
 	var data CoolifyProviderModel
 
@@ -164,11 +218,14 @@ func (p *CoolifyProvider) Configure(ctx context.Context, req provider.ConfigureR
 		resp.Diagnostics.AddAttributeError(path.Root("token"), "Failed to configure client", "No token provided")
 	}
 
+	accessClientID, accessClientSecret := accessToken(data, &resp.Diagnostics)
+
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	client, err := api.NewAPIClient(p.version, apiEndpoint, apiToken, GetRetryConfig(data.Retry))
+	client, err := api.NewAPIClient(p.version, apiEndpoint, apiToken, GetRetryConfig(data.Retry),
+		api.WithAccessToken(accessClientID, accessClientSecret))
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Failed to create API client",

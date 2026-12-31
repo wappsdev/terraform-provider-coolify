@@ -57,6 +57,17 @@ Before you begin using the Coolify Terraform Provider, ensure you have completed
    export COOLIFY_TOKEN="Your API token"
    ```
 
+### Coolify behind Cloudflare Access
+
+If [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) protects your Coolify instance, create a [service token](https://developers.cloudflare.com/cloudflare-one/identity/service-tokens/), admit it in the application with a _Service Auth_ policy, and set both values (or the provider attributes `access_client_id` and `access_client_secret`):
+
+```bash
+export COOLIFY_ACCESS_CLIENT_ID="Your service token client ID"
+export COOLIFY_ACCESS_CLIENT_SECRET="Your service token client secret"
+```
+
+The provider sends the token only to the endpoint, only over https, and follows no redirect. This needs v1.3.0 or later of the `wappsdev` fork.
+
 ## Supported Coolify Resources
 
 | Feature                    | Resource | Data Source |
